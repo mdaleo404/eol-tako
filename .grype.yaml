@@ -1,3 +1,84 @@
 # Managed by renovate-runner/scripts/reconcile-grype.sh - do not edit by hand.
 # Entries are High,Critical findings with a fix that no base image update provides.
-ignore: []
+ignore:
+  - vulnerability: CVE-2026-107493
+    package:
+      name: libssl3t64
+  - vulnerability: CVE-2026-107493
+    package:
+      name: openssl
+  - vulnerability: CVE-2026-107493
+    package:
+      name: openssl-provider-legacy
+  - vulnerability: CVE-2026-107494
+    package:
+      name: libssl3t64
+  - vulnerability: CVE-2026-107494
+    package:
+      name: openssl
+  - vulnerability: CVE-2026-107494
+    package:
+      name: openssl-provider-legacy
+  - vulnerability: CVE-2026-107496
+    package:
+      name: libssl3t64
+  - vulnerability: CVE-2026-107496
+    package:
+      name: openssl
+  - vulnerability: CVE-2026-107496
+    package:
+      name: openssl-provider-legacy
+  - vulnerability: CVE-2026-121482
+    package:
+      name: libssl3t64
+  - vulnerability: CVE-2026-121482
+    package:
+      name: openssl
+  - vulnerability: CVE-2026-121482
+    package:
+      name: openssl-provider-legacy
+  - vulnerability: CVE-2026-124709
+    package:
+      name: libssl3t64
+  - vulnerability: CVE-2026-124709
+    package:
+      name: openssl
+  - vulnerability: CVE-2026-124709
+    package:
+      name: openssl-provider-legacy
+  - vulnerability: CVE-2026-84786
+    package:
+      name: libssl3t64
+  - vulnerability: CVE-2026-84786
+    package:
+      name: openssl
+  - vulnerability: CVE-2026-84786
+    package:
+      name: openssl-provider-legacy
+  - vulnerability: CVE-2026-88823
+    package:
+      name: libssl3t64
+  - vulnerability: CVE-2026-88823
+    package:
+      name: openssl
+  - vulnerability: CVE-2026-88823
+    package:
+      name: openssl-provider-legacy
+  - vulnerability: CVE-2026-95691
+    package:
+      name: libssl3t64
+  - vulnerability: CVE-2026-95691
+    package:
+      name: openssl
+  - vulnerability: CVE-2026-95691
+    package:
+      name: openssl-provider-legacy
+  - vulnerability: CVE-2026-95692
+    package:
+      name: libssl3t64
+  - vulnerability: CVE-2026-95692
+    package:
+      name: openssl
+  - vulnerability: CVE-2026-95692
+    package:
+      name: openssl-provider-legacy
