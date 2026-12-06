@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ "Add" if is_new else "Edit" }} subscription · eol-tako{% endblock %}
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="/">Subscriptions</a>
+  <span aria-hidden="true">/</span>
+  <span>{{ "New" if is_new else (form.name or form.id) }}</span>
+</nav>
+
+<div class="page-head">
+  <div>
+    <h1>{{ "Add subscription" if is_new else "Edit subscription" }}</h1>
+    <p class="lede">
+      {% if is_new %}Track a release from the endoflife.date catalog.{% else %}Update how eol-tako tracks {{ form.name or form.id }}.{% endif %}
+    </p>
+  </div>
+</div>
+
+{% if error %}
+<div class="flash flash-error" role="alert">
+  <span class="flash-icon">{{ icon('alert', 18) }}</span>
+  <span class="flash-text">{{ error }}</span>
+  <button class="flash-close" type="button" data-dismiss-flash aria-label="Dismiss message">{{ icon('close', 16) }}</button>
+</div>
+{% endif %}
+
+<form method="post" action="{{ '/subscriptions' if is_new else ('/subscriptions/' ~ form.id) }}" class="panel form" id="subscription-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="config_digest" value="{{ config_digest }}">
+
+  <section class="form-section">
+    <div class="form-section-head">
+      <h2>Release</h2>
+      <p>Pick the product and, if you want, a single cycle.</p>
+    </div>
+    <div class="picker">
+      <div class="field combobox" data-combobox>
+        <label for="product">Product</label>
+        <div class="combobox-control">
+          <input
+            id="product"
+            name="product"
+            value="{{ form.product }}"
+            list="products"
+            autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="product-list"
+            placeholder="Search the catalog, e.g. python"
+            required
+          >
+          <datalist id="products">
+            {% for product in catalog %}<option value="{{ product }}" label="{{ product | product_label }}"></option>{% endfor %}
+          </datalist>
+          <ul id="product-list" class="combobox-list" role="listbox" hidden></ul>
+        </div>
+        <p class="hint">Matches both the display name and the catalog slug.</p>
+      </div>
+
+      <div class="field">
+        <label for="cycle">Cycle</label>
+        <input id="cycle" name="cycle" value="{{ form.cycle }}" placeholder="All cycles" autocomplete="off">
+        <select id="cycle-select" aria-label="Cycle" hidden disabled></select>
+        <p class="hint" id="cycle-hint">Leave blank to track every cycle, or choose one release.</p>
+        <p class="hint cycle-preview" id="cycle-preview" role="status"></p>
+        <noscript><p class="hint">JavaScript is off, so type the exact cycle, for example <code>3.13</code>.</p></noscript>
+      </div>
+    </div>
+  </section>
+
+  <section class="form-section">
+    <div class="form-section-head">
+      <h2>Alerts</h2>
+      <p>Choose what should trigger a notification, and where it should go.</p>
+    </div>
+
+    <div class="form-grid is-asymmetric">
+      <fieldset class="field">
+        <legend>Events</legend>
+        <div class="choice-grid">
+          {% for event in event_types %}
+          <label class="choice">
+            <input type="checkbox" name="events" value="{{ event.value }}" {{ 'checked' if event.value in form.events else '' }}>
+            <span class="choice-copy">
+              <span class="choice-title">{{ event.value | event_label }}</span>
+              <span class="choice-hint">
+                {% if event.value == "eol_approaching" %}Warn before the date, using your lead days.
+                {% elif event.value == "eol_reached" %}Notify on the day support ends.
+                {% elif event.value == "eol_date_changed" %}Notify when upstream moves the date.
+                {% else %}Notify when a date is announced or withdrawn.{% endif %}
+              </span>
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+        <p class="hint">At least one event is required.</p>
+      </fieldset>
+
+      <div class="field">
+        <label for="lead-days">Lead days</label>
+        <input id="lead-days" name="lead_days" value="{{ form.lead_days }}" placeholder="{{ config.defaults.lead_days | join(', ') }}">
+        <p class="hint">Days before end of life to send a warning. Leave blank to use the instance default ({{ config.defaults.lead_days | join(', ') }}).</p>
+      </div>
+    </div>
+
+    <fieldset class="field">
+      <legend>Channels</legend>
+      {% if all_channels %}
+      <div class="choice-grid is-compact">
+        {% for channel in all_channels %}
+        {% set configured = config.channels.get(channel) %}
+        <label class="choice">
+          <input type="checkbox" name="channels" value="{{ channel }}" {{ 'checked' if channel in form.channels else '' }}>
+          <span class="choice-copy">
+            <span class="choice-title">{{ channel }}</span>
+            {% if configured and configured.description %}<span class="choice-hint">{{ configured.description }}</span>{% endif %}
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+      <p class="hint">Choose the routes that should receive this subscription's alerts. <a href="/channels">Manage channels</a>.</p>
+      {% else %}
+      <div class="callout">
+        <p>No channels yet. <a href="/channels">Add one</a> so alerts have somewhere to go.</p>
+      </div>
+      {% endif %}
+    </fieldset>
+  </section>
+
+  <section class="form-section">
+    <div class="form-section-head">
+      <h2>Details</h2>
+      <p>How this subscription appears in the dashboard and in history.</p>
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label for="display-name">Display name</label>
+        <input id="display-name" name="name" value="{{ form.name }}" placeholder="Python 3.13">
+        <p class="hint">Optional. Defaults to the product and cycle.</p>
+      </div>
+      <div class="field">
+        <label for="labels">Labels</label>
+        <input id="labels" name="labels" value="{{ form.labels }}" placeholder="backend, infra">
+        <p class="hint">Comma-separated tags for grouping.</p>
+      </div>
+    </div>
+
+    <label class="switch">
+      <input type="checkbox" name="enabled" value="true" {{ 'checked' if form.enabled else '' }}>
+      <span class="switch-track" aria-hidden="true"></span>
+      <span class="switch-label">Alerts enabled</span>
+    </label>
+    <p class="hint">Turn this off to pause alerts without deleting the subscription.</p>
+
+    {% if is_new %}
+    <details class="advanced">
+      <summary>Advanced settings</summary>
+      <div class="field">
+        <label for="sub-id">Stable ID</label>
+        <input id="sub-id" name="sub_id" value="{{ form.id }}" placeholder="python-3-13">
+        <p class="hint">Used in history and deduplication. Leave blank to generate one from the name.</p>
+      </div>
+    </details>
+    {% endif %}
+  </section>
+
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">Save subscription</button>
+    <a class="btn" href="/">Cancel</a>
+  </div>
+</form>
+{% endblock %}

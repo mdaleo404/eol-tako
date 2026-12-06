@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Channels · eol-tako{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Channels</h1>
+    <p class="lede">Where alerts are delivered. Connect a service, send a test, then save.</p>
+  </div>
+</div>
+
+{% if channel_errors %}
+<div class="flash flash-error" role="alert">
+  <span class="flash-icon">{{ icon('alert', 18) }}</span>
+  <div class="flash-text">
+    <strong>Some channels need attention</strong>
+    <ul class="plain-list">
+      {% for name, error in channel_errors.items() %}<li><code>{{ name }}</code>: {{ error }}</li>{% endfor %}
+    </ul>
+  </div>
+  <button class="flash-close" type="button" data-dismiss-flash aria-label="Dismiss message">{{ icon('close', 16) }}</button>
+</div>
+{% endif %}
+
+<div class="channels-layout">
+  <section class="panel panel-form" aria-labelledby="channel-form-title">
+    <div class="panel-head">
+      <h2 id="channel-form-title">{{ "Edit channel" if editing else "Add a channel" }}</h2>
+      {% if editing %}<a href="/channels">Cancel edit</a>{% endif %}
+    </div>
+
+    <form method="post" action="/channels" class="form" id="channel-form">
+      <p class="hint">Credentials are stored in a private sidecar file, never in subscriptions.yaml.</p>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="config_digest" value="{{ config_digest }}">
+      {% if editing %}<input type="hidden" name="editing" value="{{ editing }}">{% endif %}
+
+      <div class="field">
+        <label for="channel-type">Service</label>
+        <select id="channel-type" name="channel_type">
+          {% for recipe in recipes %}
+          <option value="{{ recipe.id }}" {{ 'selected' if recipe.id == selected_type else '' }}>{{ recipe.label }}</option>
+          {% endfor %}
+        </select>
+        <p class="hint">Pick the service first. Only the fields it needs are shown.</p>
+      </div>
+
+      <div class="field">
+        <label for="channel-name">Name</label>
+        <input id="channel-name" name="name" value="{{ form_name }}" required {% if editing %}readonly{% endif %} placeholder="ops-slack" autocomplete="off">
+        <p class="hint">A short name used in subscriptions and history.{% if editing %} It cannot be renamed.{% endif %}</p>
+      </div>
+
+      <noscript><p class="hint">JavaScript is off, so every service form is shown. Fill in the one you selected above, save, then send a test from the configured list.</p></noscript>
+
+      {% for recipe in recipes %}
+      <section class="recipe-fields{% if recipe.id == selected_type %} is-active{% endif %}" data-recipe="{{ recipe.id }}">
+        <div class="recipe-head">
+          <h3>{{ recipe.label }}</h3>
+          {% if recipe.help_url %}<a class="link-external" href="{{ recipe.help_url }}" target="_blank" rel="noreferrer">Setup guide {{ icon('external', 14) }}</a>{% endif %}
+        </div>
+        <p class="hint">{{ recipe.summary }}</p>
+
+        {% for field in recipe.fields %}
+        {% set value = form_values.get(field.key, field.default) if (editing and recipe.id == selected_type) else field.default %}
+        {% set keep_secret = field.secret and editing and secret_configured %}
+        <div class="field">
+          <label for="field-{{ recipe.id }}-{{ field.key }}">
+            {{ field.label }}{% if field.required %}<span class="req" aria-hidden="true">*</span>{% endif %}
+          </label>
+          {% if field.input_type == "select" %}
+          <select id="field-{{ recipe.id }}-{{ field.key }}" name="{{ recipe.id }}_{{ field.key }}">
+            {% for option_value, option_label in field.options %}
+            <option value="{{ option_value }}" {{ 'selected' if option_value == value else '' }}>{{ option_label }}</option>
+            {% endfor %}
+          </select>
+          {% elif field.secret %}
+          <div class="secret-field">
+            <input
+              id="field-{{ recipe.id }}-{{ field.key }}"
+              name="{{ recipe.id }}_{{ field.key }}"
+              type="password"
+              value=""
+              placeholder="{% if editing and secret_configured %}Leave blank to keep the current value{% else %}{{ field.placeholder }}{% endif %}"
+              autocomplete="new-password"
+              spellcheck="false"
+              {% if field.required and not keep_secret %}data-required="true"{% endif %}
+              {% if field.required and recipe.id == selected_type and not keep_secret %}required{% endif %}
+            >
+            <button type="button" class="secret-toggle" data-secret-toggle aria-pressed="false">Show</button>
+          </div>
+          {% if editing and secret_configured %}
+          <p class="hint">A secret is already stored. Leave blank to keep it.</p>
+          {% endif %}
+          {% else %}
+          <input
+            id="field-{{ recipe.id }}-{{ field.key }}"
+            name="{{ recipe.id }}_{{ field.key }}"
+            type="{{ field.input_type }}"
+            value="{{ value }}"
+            placeholder="{{ field.placeholder }}"
+            {% if field.required %}data-required="true"{% endif %}
+            {% if field.required and recipe.id == selected_type %}required{% endif %}
+            {% if field.input_type == "number" %}min="1" max="65535" inputmode="numeric"{% endif %}
+            autocomplete="off"
+          >
+          {% endif %}
+          {% if field.help %}<p class="hint">{{ field.help }}{% if field.help_url %} <a href="{{ field.help_url }}" target="_blank" rel="noreferrer">Learn more</a>{% endif %}</p>{% endif %}
+        </div>
+        {% endfor %}
+      </section>
+      {% endfor %}
+
+      <div class="field">
+        <label for="channel-description">Description</label>
+        <input id="channel-description" name="description" value="{{ form_description }}" placeholder="Team alerts">
+        <p class="hint">Optional. A note for the configured list.</p>
+      </div>
+
+      <label class="switch">
+        <input type="checkbox" name="enabled" value="true" {{ 'checked' if form_enabled else '' }}>
+        <span class="switch-track" aria-hidden="true"></span>
+        <span class="switch-label">Channel enabled</span>
+      </label>
+
+      <div class="form-actions">
+        <button class="btn" type="submit" formaction="/channels/test" formmethod="post"
+                hx-post="/channels/test" hx-include="closest form" hx-target="#channel-test" hx-swap="innerHTML">{{ icon('play', 17) }} Send test</button>
+        <button class="btn btn-primary" type="submit">Save channel</button>
+        {% if editing %}<a class="btn" href="/channels">Cancel</a>{% endif %}
+      </div>
+      <div id="channel-test" class="test-result" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <aside class="channels-side" aria-labelledby="configured-title">
+    <div class="panel-head is-flush">
+      <h2 id="configured-title">Configured</h2>
+      <span class="count">{{ channel_rows | length }}</span>
+    </div>
+
+    {% if channel_rows %}
+      {% for row in channel_rows %}
+      <article class="channel-card">
+        <div class="channel-card-head">
+          <div>
+            <h3>{{ row.name }}</h3>
+            {% if row.channel.description %}<p class="channel-desc">{{ row.channel.description }}</p>{% endif %}
+          </div>
+          <span class="badge">{{ row.recipe.label }}</span>
+        </div>
+
+        <div class="channel-meta">
+          <span>{{ row.usage }} subscription{% if row.usage != 1 %}s{% endif %}</span>
+          {% if row.channel.enabled %}<span class="state is-on"><span class="dot" aria-hidden="true"></span>On</span>{% else %}<span class="state"><span class="dot" aria-hidden="true"></span>Off</span>{% endif %}
+        </div>
+
+        {% if row.error %}<p class="inline-error">{{ row.error }}</p>{% endif %}
+
+        <details class="technical">
+          <summary>Apprise URL</summary>
+          <code class="channel-url">{{ row.channel.apprise }}</code>
+        </details>
+
+        <div class="channel-actions">
+          <a class="btn btn-sm" href="/channels?edit={{ row.name | urlencode }}">Edit</a>
+          <form method="post" action="/channels/{{ row.name }}/test"
+                hx-post="/channels/{{ row.name }}/test" hx-target="#test-{{ row.name }}" hx-swap="innerHTML"
+                hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}' class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-sm" type="submit">{{ icon('play', 15) }} Send test</button>
+          </form>
+          <form method="post" action="/channels/{{ row.name }}/delete" class="inline" data-confirm="Delete this channel?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="config_digest" value="{{ config_digest }}">
+            <button class="btn btn-sm is-danger" type="submit">{{ icon('trash', 15) }} Delete</button>
+          </form>
+        </div>
+        <div id="test-{{ row.name }}" class="test-result" aria-live="polite"></div>
+      </article>
+      {% endfor %}
+    {% else %}
+    <div class="empty-inline is-card">
+      <h3>No channels yet</h3>
+      <p>Pick a service in the form, paste the credential, and send a test before saving.</p>
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

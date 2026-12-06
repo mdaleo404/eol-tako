@@ -1,0 +1,24 @@
+services:
+  eol-tako:
+    build: .
+    image: eol-tako:local
+    restart: unless-stopped
+    init: true
+    # Match the host user so the GUI can rewrite ./config/subscriptions.yaml
+    # and the SQLite database in ./data.
+    user: "${EOL_TAKO_UID:-1000}:${EOL_TAKO_GID:-1000}"
+    ports:
+      # Keep it on localhost; put TinyAuth/oauth2-proxy in front.
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - .env
+    environment:
+      EOL_TAKO_CONFIG_PATH: /config/subscriptions.yaml
+      EOL_TAKO_SECRETS_PATH: /config/secrets.env
+      EOL_TAKO_DATABASE_URL: sqlite:////data/eol-tako.db
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      # Whole directories, because atomic writes need write access to the
+      # containing directory, not just the file.
+      - ./config:/config
+      - ./data:/data

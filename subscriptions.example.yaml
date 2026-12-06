@@ -1,0 +1,37 @@
+version: 1
+
+defaults:
+  lead_days: [90, 30, 7]
+  channels: [ops-slack]
+  timezone: UTC
+  run_hour: 9
+  check_every_days: 1        # 1-30 days between checks
+  # check_weekday: 0         # optional, 0=Monday
+
+channels:
+  ops-slack:
+    apprise: ${SLACK_WEBHOOK}
+    description: Team Slack channel
+    enabled: true
+  email-team:
+    apprise: "mailto://${SMTP_USER}:${SMTP_PASS}@${SMTP_HOST}"
+    description: Email fallback
+    enabled: true
+
+subscriptions:
+  - id: python-3-13
+    product: python
+    cycle: "3.13"
+    name: Python 3.13
+    events: [eol_approaching, eol_reached, eol_date_changed]
+    lead_days: [90, 30]
+    channels: [ops-slack]
+    labels: [backend]
+
+  - id: ubuntu-24-04
+    product: ubuntu
+    cycle: "24.04"
+    name: Ubuntu 24.04 LTS
+    events: [eol_approaching, eol_reached]
+    channels: [ops-slack, email-team]
+    labels: [infra]

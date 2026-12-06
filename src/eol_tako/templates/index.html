@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ruler.html" import lifecycle %}
+{% block title %}Subscriptions · eol-tako{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Subscriptions</h1>
+    <p class="lede">End-of-life dates for the software you run, checked {{ config.defaults | schedule_text }}.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/subscriptions/new">{{ icon('plus', 17) }} Add subscription</a>
+  </div>
+</div>
+
+<ul class="facts" aria-label="Instance summary">
+  <li><strong>{{ subscription_count }}</strong><span>subscriptions</span></li>
+  <li><strong><a href="/channels">{{ channel_count }}</a></strong><span>channels</span></li>
+  <li>
+    <strong>{% if last_run %}<time datetime="{{ last_run.isoformat() }}">{{ last_run | localtime }}</time>{% else %}Not yet{% endif %}</strong>
+    <span>last check · {{ config.defaults.timezone }}</span>
+  </li>
+</ul>
+
+{% if next_eol %}
+{% set lead_days = next_eol.sub.lead_days or config.defaults.lead_days %}
+<section class="next-up" aria-labelledby="next-up-title">
+  <div class="next-up-copy">
+    <h2 class="next-up-title" id="next-up-title">Next end of life: <a href="/subscriptions/{{ next_eol.sub.id }}/edit">{{ next_eol.sub.display_name }}</a></h2>
+    <div class="due-stamp">
+      <span class="due-stamp-label">Date due</span>
+      <p class="next-up-date"><time datetime="{{ next_eol.eol_date.isoformat() }}">{{ next_eol.eol_date | longdate }}</time></p>
+      <p class="next-up-days">
+        {% if next_eol.days_left == 0 %}Ends today{% elif next_eol.days_left == 1 %}1 day left{% else %}{{ next_eol.days_left }} days left{% endif %}
+      </p>
+    </div>
+    {% if next_eol.support_date and today > next_eol.support_date %}
+    <p class="next-up-note">Active support ended {{ next_eol.support_date | longdate }}. Security fixes continue until end of life.</p>
+    {% endif %}
+    <p class="next-up-meta">
+      {% if next_eol.channels %}
+      Alerts to
+      <span class="chips">{% for channel in next_eol.channels %}<span class="chip">{{ channel }}</span>{% endfor %}</span>
+      {% else %}
+      No alert channels. <a href="/channels">Add one</a> so this warning reaches you.
+      {% endif %}
+    </p>
+  </div>
+  <div class="next-up-visual">
+    {% if lead_days %}
+    <div class="lead-windows" aria-label="Lead windows">
+      <span class="lead-windows-label">Lead windows</span>
+      <div class="lead-window-row">
+        {% for lead in lead_days | sort(reverse=true) %}
+        <span class="lead-window{% if next_eol.days_left <= lead %} is-crossed{% endif %}">
+          <span class="lead-window-days">{{ lead }}</span>
+          <span class="lead-window-label">days</span>
+        </span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    {% if next_eol.ruler %}
+    <div class="lifecycle lifecycle-lg">{{ lifecycle(next_eol.ruler) }}</div>
+    <div class="lifecycle-legend">
+      <span><span class="legend-swatch is-active" aria-hidden="true"></span>Active support</span>
+      <span><span class="legend-swatch is-security" aria-hidden="true"></span>Security support</span>
+      <span><span class="legend-swatch is-eol" aria-hidden="true"></span>End of life</span>
+    </div>
+    {% else %}
+    <p class="next-up-note">Lifecycle dates arrive with the next check.</p>
+    {% endif %}
+  </div>
+</section>
+{% else %}
+<section class="next-up is-calm" aria-label="Next end of life">
+  <div class="next-up-copy">
+    <h2 class="next-up-title">No dated release is ahead</h2>
+    <p class="next-up-note">Nothing you track has an announced end-of-life date after today.</p>
+  </div>
+  <div class="next-up-visual">
+    <p class="next-up-note">Run a check to refresh the catalog and the lifecycle dates.</p>
+  </div>
+</section>
+{% endif %}
+
+{% if rows %}
+<div class="table-head">
+  <h2>Tracked releases</h2>
+  <div class="table-tools">
+    <label class="search">
+      <span class="sr-only">Filter subscriptions</span>
+      {{ icon('search', 17) }}
+      <input type="search" placeholder="Filter subscriptions" data-filter="subscriptions" aria-controls="subscriptions-table" autocomplete="off">
+    </label>
+  </div>
+</div>
+<div class="table-wrap">
+  <table class="table" id="subscriptions-table" data-filter-table="subscriptions">
+    <caption class="sr-only">Tracked releases, their lifecycle windows and alert destinations.</caption>
+    <thead>
+      <tr>
+        <th scope="col">Release</th>
+        <th scope="col">Lifecycle</th>
+        <th scope="col">Due</th>
+        <th scope="col">Latest release</th>
+        <th scope="col">Channels</th>
+        <th scope="col">Alerts</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      {% set warning_days = (row.sub.lead_days or config.defaults.lead_days or [0]) | max %}
+      {% set lifecycle_class = "is-muted" %}
+      {% set lifecycle_label = "No EOL date" %}
+      {% if row.days_left is not none %}
+        {% if row.days_left < 0 %}
+          {% set lifecycle_class = "is-danger" %}
+          {% set lifecycle_label = "End of life" %}
+        {% elif row.days_left <= warning_days %}
+          {% set lifecycle_class = "is-warn" %}
+          {% set lifecycle_label = "Approaching" %}
+        {% elif row.support_date and today > row.support_date %}
+          {% set lifecycle_class = "is-warn" %}
+          {% set lifecycle_label = "Security support" %}
+        {% else %}
+          {% set lifecycle_class = "is-ok" %}
+          {% set lifecycle_label = "Supported" %}
+        {% endif %}
+      {% endif %}
+      <tr>
+        <td class="cell-release" data-label="Release">
+          <a class="release-name" href="/subscriptions/{{ row.sub.id }}/edit">{{ row.sub.display_name }}</a>
+          <div class="release-meta">
+            <code>{{ row.sub.product }}</code>
+            {% if row.sub.cycle %}<span class="dot">·</span><span>{{ row.sub.cycle }}</span>
+            {% else %}<span class="dot">·</span><span>All cycles{% if row.cycle_count %} ({{ row.cycle_count }}){% endif %}</span>{% endif %}
+          </div>
+          {% if row.sub.labels %}
+          <div class="tags">{% for label in row.sub.labels %}<span class="tag">{{ label }}</span>{% endfor %}</div>
+          {% endif %}
+        </td>
+        <td class="cell-lifecycle" data-label="Lifecycle">
+          {% if row.ruler %}
+          <div class="lifecycle">{{ lifecycle(row.ruler) }}</div>
+          {% endif %}
+          <div class="lifecycle-caption">
+            <span class="status-badge {{ lifecycle_class }}">{{ lifecycle_label }}</span>
+            {% if not row.eol_date %}<span class="eol-label">Not fetched yet</span>{% endif %}
+          </div>
+        </td>
+        <td class="cell-due" data-label="Due">
+          <span class="due-stack">
+            {% if row.days_left is none %}
+            <span class="muted" title="No EOL date yet">—</span>
+            {% elif row.days_left < 0 %}
+            <span class="due-value is-danger">Passed</span>
+            {% elif row.days_left == 0 %}
+            <span class="due-value is-warn">Today</span>
+            {% elif row.days_left == 1 %}
+            <span class="due-value {{ 'is-warn' if row.days_left <= warning_days else '' }}">1 day</span>
+            {% else %}
+            <span class="due-value {{ 'is-warn' if row.days_left <= warning_days else '' }}">{{ row.days_left }} days</span>
+            {% endif %}
+            {% if row.eol_date %}<span class="due-date"><time datetime="{{ row.eol_date.isoformat() }}" title="EOL {{ row.eol_date.isoformat() }}">{{ row.eol_date | longdate }}</time></span>{% endif %}
+          </span>
+        </td>
+        <td data-label="Latest release"><span class="mono"{% if not row.latest and not row.sub.cycle %} title="No single latest version for an all-cycles subscription"{% endif %}>{{ row.latest or "—" }}</span></td>
+        <td data-label="Channels">
+          <div class="chips">
+            {% for channel in row.channels %}<span class="chip">{{ channel }}</span>{% else %}<span class="muted">None</span>{% endfor %}
+          </div>
+        </td>
+        <td data-label="Alerts">
+          {% if row.sub.enabled %}
+          <span class="state is-on"><span class="dot" aria-hidden="true"></span>On</span>
+          {% else %}
+          <span class="state"><span class="dot" aria-hidden="true"></span>Off</span>
+          {% endif %}
+        </td>
+        <td class="cell-actions">
+          <div class="row-actions">
+            <a class="icon-btn" href="/subscriptions/{{ row.sub.id }}/edit" aria-label="Edit {{ row.sub.display_name }}" title="Edit">{{ icon('edit', 18) }}</a>
+            <form method="post" action="/subscriptions/{{ row.sub.id }}/delete" class="inline" data-confirm="Delete this subscription?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="config_digest" value="{{ config_digest }}">
+              <button class="icon-btn is-danger" type="submit" aria-label="Delete {{ row.sub.display_name }}" title="Delete">{{ icon('trash', 18) }}</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+      <tr class="table-empty" data-filter-empty hidden>
+        <td colspan="7">No subscriptions match that filter.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+{% else %}
+<section class="empty-state">
+  <svg class="empty-art" width="240" height="80" viewBox="0 0 240 80" aria-hidden="true" focusable="false">
+    <line class="empty-art-track" x1="14" y1="42" x2="226" y2="42"></line>
+    <line class="empty-art-active" x1="14" y1="42" x2="86" y2="42"></line>
+    <line class="empty-art-warn" x1="86" y1="42" x2="196" y2="42"></line>
+    <circle class="empty-art-start" cx="14" cy="42" r="5"></circle>
+    <circle class="empty-art-support" cx="86" cy="42" r="5"></circle>
+    <line class="empty-art-today" x1="142" y1="30" x2="142" y2="54"></line>
+    <line class="empty-art-eol" x1="226" y1="30" x2="226" y2="54"></line>
+  </svg>
+  <h2>Track your first release</h2>
+  <p>Add a release from the endoflife.date catalog. eol-tako checks it {{ config.defaults | schedule_text }} and tells you before support ends.</p>
+  <div class="empty-actions">
+    <a class="btn btn-primary" href="/subscriptions/new">{{ icon('plus', 17) }} Add subscription</a>
+    {% if not config.channels %}<a class="btn" href="/channels">Add a channel first</a>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+
+{% endblock %}

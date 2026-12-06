@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Settings · eol-tako{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p class="lede">When eol-tako checks for changes and how early it warns you.</p>
+  </div>
+</div>
+
+{% if error %}
+<div class="flash flash-error" role="alert">
+  <span class="flash-icon">{{ icon('alert', 18) }}</span>
+  <span class="flash-text">{{ error }}</span>
+  <button class="flash-close" type="button" data-dismiss-flash aria-label="Dismiss message">{{ icon('close', 16) }}</button>
+</div>
+{% endif %}
+
+<form method="post" action="/settings" class="panel form" id="settings-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="config_digest" value="{{ config_digest }}">
+
+  <section class="form-section">
+    <div class="form-section-head">
+      <h2>Check schedule</h2>
+      <p>How often the scheduled check runs. The scheduler ticks every 15 minutes and starts the check once it is due.</p>
+    </div>
+
+    <div class="field">
+      <label for="timezone">Timezone</label>
+      <input id="timezone" name="timezone" value="{{ form.timezone }}" required autocomplete="off" spellcheck="false" placeholder="Europe/Rome">
+      <p class="hint">IANA name, e.g. <code>Europe/Rome</code>. Used for the check hour and the dates shown in the UI.</p>
+    </div>
+
+    <div class="field">
+      <label for="run-hour">Start after</label>
+      <input id="run-hour" name="run_hour" type="number" value="{{ form.run_hour }}" min="0" max="23" required inputmode="numeric">
+      <p class="hint">Local hour (0–23) after which a due check may start.</p>
+    </div>
+
+    <div class="field">
+      <label for="check-every-days">Check every</label>
+      <input id="check-every-days" name="check_every_days" type="number" value="{{ form.check_every_days }}" min="1" max="30" required inputmode="numeric">
+      <p class="hint">Days between checks (1–30). Longer intervals mean a release can be noticed a few days later.</p>
+    </div>
+
+    <div class="field">
+      <label for="check-weekday">Only on</label>
+      <select id="check-weekday" name="check_weekday">
+        <option value=""{% if form.check_weekday == "" %} selected{% endif %}>Any day</option>
+        {% for value, label in weekdays %}
+        <option value="{{ value }}"{% if form.check_weekday == value | string %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <p class="hint">Optional. Pin the check to one weekday; with 7 days between checks this makes it weekly.</p>
+    </div>
+
+    <p class="hint">Currently: <strong>checked {{ config.defaults | schedule_text }}</strong>.</p>
+  </section>
+
+  <section class="form-section">
+    <div class="form-section-head">
+      <h2>Lead time</h2>
+      <p>Default reminders before an end-of-life date. Subscriptions can override this.</p>
+    </div>
+
+    <div class="field">
+      <label for="lead-days">Default lead days</label>
+      <input id="lead-days" name="lead_days" value="{{ form.lead_days }}" required autocomplete="off" placeholder="90, 30, 7">
+      <p class="hint">Comma or space separated, e.g. <code>90, 30, 7</code>.</p>
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">Save settings</button>
+  </div>
+</form>
+{% endblock %}

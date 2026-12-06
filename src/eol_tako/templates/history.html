@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}History · eol-tako{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>History</h1>
+    <p class="lede">Every event eol-tako detected and every delivery it attempted. Times are shown in {{ config.defaults.timezone }}.</p>
+  </div>
+  {% if events %}
+  <div class="page-actions">
+    <form method="post" action="/history/clear" data-confirm="Clear all history? This cannot be undone.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn is-danger" type="submit">{{ icon('trash', 16) }} Clear history</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+{% if events %}
+{% set ns = namespace(day="") %}
+<div class="history">
+  {% for event in events %}
+  {% set day = event.created_at | daystamp %}
+  {% if day != ns.day %}
+  <h2 class="day">{{ day }}</h2>
+  {% set ns.day = day %}
+  {% endif %}
+  <article class="event-card">
+    <div class="event-head">
+      <div>
+        <h3>{{ event.subject }}</h3>
+        <p class="event-meta">
+          <time datetime="{{ event.created_at.isoformat() }}">{{ event.created_at | localtime }}</time>
+          <span class="dot">·</span>
+          {{ event.type | event_label }}
+        </p>
+      </div>
+      <span class="status-badge {{ event.status | status_class }}">{{ event.status | capitalize }}</span>
+    </div>
+    {% if event.message %}<p class="event-message">{{ event.message }}</p>{% endif %}
+    {% if event.deliveries %}
+    <ul class="delivery-list">
+      {% for delivery in event.deliveries %}
+      <li>
+        <span class="delivery-channel">{{ delivery.channel }}</span>
+        <span class="status-badge {{ delivery.status | status_class }}">{{ delivery.status | capitalize }}</span>
+        {% if delivery.last_error %}<span class="delivery-error">{{ delivery.last_error }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if event.status != "sent" %}
+    <form method="post" action="/events/{{ event.id }}/retry" class="event-retry">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-sm" type="submit">{{ icon('refresh', 15) }} Retry</button>
+    </form>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-inline is-card is-center">
+  <h2>No events yet</h2>
+  <p>Run a check once you have subscriptions and channels. Events appear here after each evaluation.</p>
+  <a class="btn btn-primary" href="/">Back to subscriptions</a>
+</div>
+{% endif %}
+{% endblock %}

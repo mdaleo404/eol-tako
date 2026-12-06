@@ -1,0 +1,92 @@
+{% from "_icons.html" import icon %}
+{% set active = active | default("") %}
+{% set level = level | default("info") %}
+{% macro navlink(href, key, label, name, current) -%}
+<a href="{{ href }}"{% if current == key %} class="is-active" aria-current="page"{% endif %}>{{ icon(name, 18) }}<span>{{ label }}</span></a>
+{%- endmacro %}
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Self-hosted end-of-life tracking for the software you run.">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#dde1d6">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#15110d">
+  <title>{% block title %}eol-tako{% endblock %}</title>
+  <link rel="icon" href="/static/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/favicon-96x96.png" type="image/png" sizes="96x96">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="manifest" href="/static/site.webmanifest">
+  <script src="/static/theme.js"></script>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="rail" aria-label="Instance">
+      <a class="rail-brand" href="/"><img class="brand-logo" src="/static/logo.png" alt="" width="40" height="40"><span>EOL Tako</span></a>
+      <nav class="rail-nav" aria-label="Primary">
+        {{ navlink('/', 'subscriptions', 'Subscriptions', 'subscriptions', active) }}
+        {{ navlink('/channels', 'channels', 'Channels', 'channels', active) }}
+        {{ navlink('/history', 'history', 'History', 'history', active) }}
+        {{ navlink('/settings', 'settings', 'Settings', 'settings', active) }}
+      </nav>
+      <div class="rail-foot">
+        <a class="rail-action" href="/export/subscriptions.yaml" download>{{ icon('download', 18) }}<span>Export subscriptions</span></a>
+        <form method="post" action="/run" class="rail-run" data-run>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="rail-action" type="submit">{{ icon('play', 18) }}<span data-run-label>Run check</span></button>
+        </form>
+        <button class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Dark theme" data-theme-toggle>
+          <span class="theme-switch-state">
+            <span class="theme-switch-icon is-light" aria-hidden="true">{{ icon('sun', 16) }}</span>
+            <span class="theme-switch-icon is-dark" aria-hidden="true">{{ icon('moon', 16) }}</span>
+            <span class="theme-switch-label" data-theme-label>Light mode</span>
+          </span>
+          <span class="theme-switch-track" aria-hidden="true"><span class="theme-switch-knob"></span></span>
+        </button>
+        <div class="rail-version">{{ version }}</div>
+      </div>
+    </aside>
+    <div class="app-body">
+      <header class="app-bar">
+        <a class="app-bar-brand" href="/"><img class="brand-logo" src="/static/logo.png" alt="" width="26" height="26"><span>EOL Tako</span></a>
+        <div class="app-bar-tools">
+          <span class="app-bar-version">{{ version }}</span>
+          <button class="theme-switch is-compact" type="button" role="switch" aria-checked="false" aria-label="Switch to dark theme" data-theme-toggle>
+            <span class="theme-switch-track" aria-hidden="true">
+              <span class="theme-switch-knob"></span>
+              <span class="theme-switch-icon is-light">{{ icon('sun', 13) }}</span>
+              <span class="theme-switch-icon is-dark">{{ icon('moon', 13) }}</span>
+            </span>
+          </button>
+          <a class="icon-btn" href="/export/subscriptions.yaml" download aria-label="Export subscriptions" title="Export subscriptions">{{ icon('download', 18) }}</a>
+          <form method="post" action="/run" class="app-bar-run" data-run>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-sm app-bar-action" type="submit">{{ icon('play', 15) }} <span data-run-label>Run check</span></button>
+          </form>
+        </div>
+      </header>
+      <main id="main" class="main">
+        {% if msg %}
+        <div class="flash flash-{{ level }}" role="{{ 'alert' if level == 'error' else 'status' }}">
+          <span class="flash-icon">{{ icon('alert' if level != 'info' else 'check', 18) }}</span>
+          <span class="flash-text">{{ msg }}</span>
+          <button class="flash-close" type="button" data-dismiss-flash aria-label="Dismiss message">{{ icon('close', 16) }}</button>
+        </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+      </main>
+      <nav class="tabbar" aria-label="Primary">
+        {{ navlink('/', 'subscriptions', 'Subscriptions', 'subscriptions', active) }}
+        {{ navlink('/channels', 'channels', 'Channels', 'channels', active) }}
+        {{ navlink('/history', 'history', 'History', 'history', active) }}
+        {{ navlink('/settings', 'settings', 'Settings', 'settings', active) }}
+      </nav>
+    </div>
+  </div>
+</body>
+</html>

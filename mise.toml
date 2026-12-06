@@ -1,0 +1,4 @@
+[tools]
+# Keep uv in sync with .gitea/workflows/ci.yml and Dockerfile.
+uv = "0.13.9"
+python = "3.13"

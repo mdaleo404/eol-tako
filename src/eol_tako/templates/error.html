@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · eol-tako{% endblock %}
+{% block content %}
+<div class="error-page">
+  <h1>{{ title }}</h1>
+  <p class="lede">eol-tako could not complete that request.</p>
+  <div class="panel error-detail">
+    <pre>{{ error }}</pre>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/">Back to subscriptions</a>
+  </div>
+</div>
+{% endblock %}
