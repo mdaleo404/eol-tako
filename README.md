@@ -335,6 +335,12 @@ src/eol_tako/
   it, the product datalist and the cycle text field still work.
 - Only EOL lifecycle events are supported. Release monitoring is out of scope.
 
+## Support
+
+If you find **eol-tako** useful, consider supporting its development:
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/mdaleo404)
+
 ## License
 
 AGPL-3.0-only. See `LICENSE`.
