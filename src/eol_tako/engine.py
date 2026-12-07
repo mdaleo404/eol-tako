@@ -82,7 +82,7 @@ def _events_for(
     today: date,
 ) -> list[Event]:
     events: list[Event] = []
-    display = sub.display_name
+    label = f"{snapshot.product} {snapshot.cycle}"
     leads = config.lead_days_for(sub)
 
     if EventType.EOL_APPROACHING in sub.events and snapshot.eol_date is not None:
@@ -98,13 +98,13 @@ def _events_for(
                     snapshot,
                     EventType.EOL_APPROACHING,
                     f"{lead}d",
-                    f"{display}: end of life in {days_left} day(s) "
+                    f"{label}: end of life in {days_left} day(s) "
                     f"on {snapshot.eol_date.isoformat()} (within {lead}-day window)",
                     today,
                 )
             )
 
-    if EventType.EOL_REACHED in sub.events and _has_reached_eol(snapshot, today):
+    if EventType.EOL_REACHED in sub.events and _should_report_reached(snapshot, prior, today):
         when = snapshot.eol_date.isoformat() if snapshot.eol_date else "an unknown date"
         events.append(
             _event(
@@ -112,7 +112,7 @@ def _events_for(
                 snapshot,
                 EventType.EOL_REACHED,
                 "reached",
-                f"{display}: end of life reached on {when}",
+                f"{label}: end of life reached on {when}",
                 today,
             )
         )
@@ -131,7 +131,7 @@ def _events_for(
                 snapshot,
                 EventType.EOL_DATE_CHANGED,
                 detail,
-                f"{display}: end-of-life date changed from "
+                f"{label}: end-of-life date changed from "
                 f"{prior.eol_date.isoformat()} to {snapshot.eol_date.isoformat()}",
                 today,
             )
@@ -148,12 +148,44 @@ def _events_for(
                     snapshot,
                     EventType.EOL_STATUS_CHANGED,
                     detail,
-                    f"{display}: end-of-life information changed from {before} to {after}",
+                    f"{label}: end-of-life information changed from {before} to {after}",
                     today,
                 )
             )
 
     return events
+
+
+def _should_report_reached(
+    snapshot: CycleSnapshot,
+    prior: CycleSnapshot | None,
+    today: date,
+) -> bool:
+    """Return whether an EOL is news rather than history.
+
+    `eol_reached` is edge-triggered: it fires when a cycle that was not EOL at
+    the previous observation is EOL now. A subscription may start long after
+    its product has gone through many releases; those cycles are already EOL at
+    their first observation, so they are history and are not replayed.
+    """
+
+    if not _has_reached_eol(snapshot, today):
+        return False
+    if prior is None:
+        return False
+    return not _was_reached(prior)
+
+
+def _was_reached(snapshot: CycleSnapshot) -> bool:
+    """Return whether the snapshot was already EOL when it was fetched.
+
+    The fetch time tells us this, not the evaluation date, so a crossing
+    observed a few days late still counts as a crossing.
+    """
+
+    if snapshot.eol_date is not None:
+        return snapshot.eol_date <= snapshot.fetched_at.date()
+    return snapshot.is_eol is True
 
 
 def _has_reached_eol(snapshot: CycleSnapshot, today: date) -> bool:
@@ -201,7 +233,7 @@ def _event(
         type=event_type,
         value=detail,
         dedupe_key=(f"{sub.id}|{snapshot.product}|{snapshot.cycle}|{event_type.value}|{detail}"),
-        subject=f"EOL alert: {sub.display_name}",
+        subject=f"EOL alert: {snapshot.product} {snapshot.cycle}",
         message=message,
         scheduled_for=today,
     )

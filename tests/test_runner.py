@@ -25,7 +25,7 @@ subscriptions:
   - id: python-3-13
     product: python
     cycle: "3.13"
-    events: [eol_reached]
+    events: [eol_approaching]
 """
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -88,7 +88,7 @@ def _build(
         settings=settings,
         store=ConfigStore(path),
         session_factory=sessions,
-        client=FakeClient(cycles={"python": [snapshot(eol="2025-12-01")]}),
+        client=FakeClient(cycles={"python": [snapshot(eol="2026-01-31")]}),
         notifier=notifier,
     )
     return runner, notifier, sessions

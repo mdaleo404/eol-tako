@@ -191,16 +191,19 @@ The app rejects an unquoted numeric cycle with a clear error.
 - `eol_approaching`: fires when a dated EOL is within a configured lead window.
   Only the nearest crossed window fires per run, so a late addition does not
   send every historical threshold at once.
-- `eol_reached`: fires once per subscription and cycle when the EOL date has
-  passed or the upstream marks the cycle EOL.
+- `eol_reached`: fires once per subscription and cycle when a cycle that was
+  not EOL at the previous observation has since reached EOL. Cycles that are
+  already EOL when a subscription starts are history and are not replayed;
+  undated `eol: true` flags follow the same edge rule.
 - `eol_date_changed`: fires when a previously known date moves. Never fires on
   the first observation.
 - `eol_status_changed`: fires when the information changes shape, for example a
   date is announced for a cycle that previously had `eol: false`. Like
   `eol_date_changed`, it never fires on the first observation.
 
-Every event has a deterministic dedupe key, so re-fetching unchanged data sends
-nothing.
+Every alert names the product and the upstream cycle it applies to, so a
+whole-product subscription still says which release went EOL. Every event has a
+deterministic dedupe key, so re-fetching unchanged data sends nothing.
 
 ## File authority and concurrency
 

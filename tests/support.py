@@ -10,6 +10,7 @@ from eol_tako.eol import EolApiError, UnknownProduct
 
 TODAY = date(2026, 1, 1)
 FETCHED = datetime(2026, 1, 1, tzinfo=UTC)
+BEFORE_TODAY = datetime(2025, 12, 31, tzinfo=UTC)
 
 
 def snapshot(
@@ -19,6 +20,7 @@ def snapshot(
     eol: str | None = "2027-10-31",
     is_eol: bool | None = None,
     latest: str | None = "3.13.5",
+    fetched_at: datetime = FETCHED,
 ) -> CycleSnapshot:
     eol_date = date.fromisoformat(eol) if isinstance(eol, str) else None
     if is_eol is None:
@@ -31,7 +33,7 @@ def snapshot(
         latest=latest,
         support_date=None,
         release_date=None,
-        fetched_at=FETCHED,
+        fetched_at=fetched_at,
     )
 
 

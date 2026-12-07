@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import runpy
+from datetime import UTC, datetime
 
 import pytest
 
@@ -18,8 +19,10 @@ subscriptions:
   - id: python-3-13
     product: python
     cycle: "3.13"
-    events: [eol_reached]
+    events: [eol_approaching]
 """
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)
@@ -71,7 +74,14 @@ def test_validate_reports_a_broken_file(tmp_path, monkeypatch, capsys) -> None:
 
 def test_check_runs_an_evaluation(tmp_path, monkeypatch, capsys) -> None:
     path = _config(tmp_path, monkeypatch)
-    fake = FakeClient(cycles={"python": [snapshot(eol="2025-12-01")]})
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW.astimezone(tz) if tz is not None else NOW
+
+    monkeypatch.setattr("eol_tako.runner.datetime", FrozenDateTime)
+    fake = FakeClient(cycles={"python": [snapshot(eol="2026-01-31")]})
     notifier = FakeNotifier()
     monkeypatch.setattr(cli, "EolClient", lambda **kwargs: fake)
     monkeypatch.setattr(cli, "AppriseNotifier", lambda: notifier)
