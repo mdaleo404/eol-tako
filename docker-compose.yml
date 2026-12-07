@@ -16,6 +16,7 @@ services:
       EOL_TAKO_CONFIG_PATH: /config/subscriptions.yaml
       EOL_TAKO_SECRETS_PATH: /config/secrets.env
       EOL_TAKO_DATABASE_URL: sqlite:////data/eol-tako.db
+      EOL_TAKO_HEARTBEAT_URL: ${EOL_TAKO_HEARTBEAT_URL:-}
       FORWARDED_ALLOW_IPS: "*"
     volumes:
       # Whole directories, because atomic writes need write access to the

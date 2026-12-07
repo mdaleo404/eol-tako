@@ -18,6 +18,7 @@ from .delivery import Notifier, redact
 from .engine import CycleSnapshot, evaluate
 from .engine import Event as EvaluatedEvent
 from .eol import EolClient
+from .heartbeat import Heartbeat
 from .models import Audit, CycleState, Delivery, Event, Meta, utcnow
 from .secrets import SecretStore
 from .settings import Settings
@@ -61,6 +62,7 @@ class Runner:
         session_factory: sessionmaker[Session],
         client: EolClient,
         notifier: Notifier,
+        heartbeat: Heartbeat | None = None,
     ) -> None:
         self.settings = settings
         self.store = store
@@ -68,6 +70,7 @@ class Runner:
         self.session_factory = session_factory
         self.client = client
         self.notifier = notifier
+        self.heartbeat = heartbeat
 
     def run_once(self, *, actor: str = "scheduler", now: datetime | None = None) -> RunResult:
         config = self.store.load().config
@@ -104,11 +107,29 @@ class Runner:
             self._set_meta(session, "last_run_at", utcnow().isoformat())
             self._set_meta(session, "last_run_actor", actor)
             self._set_meta(session, "last_run_date", today.isoformat())
+            if not result.errors:
+                self._set_meta(session, "last_success_at", utcnow().isoformat())
             session.commit()
             self._prune(session, config)
             session.commit()
 
+        if not result.errors and self.heartbeat is not None:
+            self._ping_heartbeat(self.heartbeat)
+
         return result
+
+    def _ping_heartbeat(self, heartbeat: Heartbeat) -> None:
+        """Ping the external monitor and record the outcome.
+
+        Runs outside the session: a slow monitor must not hold a write lock,
+        and a failed ping must never fail or undo a successful check.
+        """
+
+        ok = heartbeat.ping()
+        with self.session_factory() as session:
+            self._set_meta(session, "last_heartbeat_at", utcnow().isoformat())
+            self._set_meta(session, "last_heartbeat_ok", "true" if ok else "false")
+            session.commit()
 
     def deliver_pending(self) -> tuple[int, int]:
         config = self.store.load().config

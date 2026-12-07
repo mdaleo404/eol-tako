@@ -7,17 +7,25 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from ... import __version__
 from ...config import ConfigError
-from ...models import CycleState, Meta
+from ...models import CycleState, Delivery, Event, Meta
 from ...runner import RunResult
 from ..common import build_rows, load_config, redirect, render, today
 
 LOGGER = logging.getLogger(__name__)
 READINESS_STALE_AFTER = timedelta(hours=48)
 router = APIRouter()
+
+
+def _age_seconds(value: datetime | None, now: datetime) -> int | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return max(0, int((now - value).total_seconds()))
 
 
 @router.get("/health")
@@ -29,7 +37,14 @@ def health() -> JSONResponse:
 @router.get("/ready")
 @router.get("/readyz", include_in_schema=False)
 def ready(request: Request) -> JSONResponse:
-    checks: dict[str, object] = {"config": False, "database": False, "last_run": None, "stale": False}
+    settings = request.app.state.settings
+    checks: dict[str, object] = {
+        "config": False,
+        "database": False,
+        "last_run": None,
+        "last_success": None,
+        "stale": False,
+    }
     interval_days = 1
     try:
         interval_days = request.app.state.store.load().config.defaults.check_every_days
@@ -37,25 +52,60 @@ def ready(request: Request) -> JSONResponse:
     except ConfigError:
         pass
 
-    last_run = None
+    now = datetime.now(UTC)
+    last_run: Meta | None = None
+    last_success: Meta | None = None
+    heartbeat_at: Meta | None = None
+    heartbeat_ok: Meta | None = None
+    oldest_pending: datetime | None = None
+    pending = 0
     try:
         with request.app.state.session_factory() as session:
             session.execute(text("SELECT 1"))
             last_run = session.get(Meta, "last_run_at")
+            last_success = session.get(Meta, "last_success_at")
+            heartbeat_at = session.get(Meta, "last_heartbeat_at")
+            heartbeat_ok = session.get(Meta, "last_heartbeat_ok")
+            pending = (
+                session.scalar(
+                    select(func.count()).select_from(Delivery).where(Delivery.status.in_(("pending", "sending")))
+                )
+                or 0
+            )
+            oldest_pending = session.scalar(
+                select(func.min(Event.created_at))
+                .join(Delivery, Delivery.event_id == Event.id)
+                .where(Delivery.status.in_(("pending", "sending")))
+            )
         checks["database"] = True
     except Exception:
         LOGGER.exception("readiness database check failed")
 
-    if last_run is not None and request.app.state.scheduler_enabled:
-        checks["last_run"] = last_run.value
-        try:
-            moment = datetime.fromisoformat(last_run.value)
-        except ValueError:
-            checks["stale"] = True
-        else:
-            if moment.tzinfo is None:
-                moment = moment.replace(tzinfo=UTC)
-            checks["stale"] = datetime.now(UTC) - moment > READINESS_STALE_AFTER * interval_days
+    checks["deliveries"] = {
+        "pending": pending,
+        "oldest_pending_seconds": _age_seconds(oldest_pending, now),
+    }
+    checks["heartbeat"] = {
+        "enabled": bool(settings.heartbeat_url),
+        "last_ok_at": heartbeat_at.value if heartbeat_at is not None else None,
+        "last_ok": (heartbeat_ok.value == "true") if heartbeat_ok is not None else None,
+    }
+
+    if request.app.state.scheduler_enabled:
+        checks["last_run"] = last_run.value if last_run is not None else None
+        checks["last_success"] = last_success.value if last_success is not None else None
+        # A run counts as fresh only when it completed without fetch errors;
+        # older databases predate last_success_at, so fall back to the attempt.
+        reference = last_success if last_success is not None else last_run
+        if reference is not None:
+            try:
+                moment = datetime.fromisoformat(reference.value)
+            except ValueError:
+                checks["stale"] = True
+            else:
+                if moment.tzinfo is None:
+                    moment = moment.replace(tzinfo=UTC)
+                checks["stale"] = now - moment > READINESS_STALE_AFTER * interval_days
 
     ok = checks["config"] is True and checks["database"] is True and checks["stale"] is False
     return JSONResponse({"status": "ok" if ok else "error", **checks}, status_code=200 if ok else 503)

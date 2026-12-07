@@ -12,7 +12,7 @@ from eol_tako.db import create_engine_from_url, init_db, make_session_factory
 from eol_tako.models import Audit, CycleState, Delivery, Event, Meta, utcnow
 from eol_tako.runner import MAX_ATTEMPTS, Runner
 from eol_tako.settings import Settings
-from support import FakeClient, FakeNotifier, snapshot
+from support import FakeClient, FakeHeartbeat, FakeNotifier, snapshot
 
 CONFIG_TEXT = """
 version: 1
@@ -67,6 +67,8 @@ def _build(
     run_hour: int = 9,
     check_every_days: int = 1,
     check_weekday: int | None = None,
+    heartbeat: FakeHeartbeat | None = None,
+    fail_products: tuple[str, ...] = (),
 ) -> tuple[Runner, FakeNotifier, sessionmaker]:
     monkeypatch.setenv("OPS_URL", "https://example.test/hook/SECRET")
     monkeypatch.delenv("MISSING_TOKEN", raising=False)
@@ -88,10 +90,70 @@ def _build(
         settings=settings,
         store=ConfigStore(path),
         session_factory=sessions,
-        client=FakeClient(cycles={"python": [snapshot(eol="2026-01-31")]}),
+        client=FakeClient(
+            cycles={"python": [snapshot(eol="2026-01-31")]},
+            fail_products=fail_products,
+        ),
         notifier=notifier,
+        heartbeat=heartbeat,
     )
     return runner, notifier, sessions
+
+
+def test_successful_run_pings_the_heartbeat(tmp_path, monkeypatch) -> None:
+    beat = FakeHeartbeat()
+    runner, _notifier, sessions = _build(tmp_path, monkeypatch, heartbeat=beat)
+
+    result = runner.run_once(now=NOW)
+
+    assert result.errors == []
+    assert beat.pings == 1
+    with sessions() as session:
+        assert session.get(Meta, "last_success_at") is not None
+        assert session.get(Meta, "last_heartbeat_ok") is not None
+        assert session.get(Meta, "last_heartbeat_ok").value == "true"
+
+
+def test_failed_ping_is_recorded_without_failing_the_run(tmp_path, monkeypatch) -> None:
+    beat = FakeHeartbeat(ok=False)
+    runner, notifier, sessions = _build(tmp_path, monkeypatch, heartbeat=beat)
+
+    result = runner.run_once(now=NOW)
+
+    assert result.errors == []
+    assert result.delivered == 1
+    assert len(notifier.sent) == 1
+    with sessions() as session:
+        assert session.get(Meta, "last_heartbeat_ok") is not None
+        assert session.get(Meta, "last_heartbeat_ok").value == "false"
+
+
+def test_a_run_with_fetch_errors_does_not_ping(tmp_path, monkeypatch) -> None:
+    beat = FakeHeartbeat()
+    runner, _notifier, sessions = _build(
+        tmp_path,
+        monkeypatch,
+        heartbeat=beat,
+        fail_products=("python",),
+    )
+
+    result = runner.run_once(now=NOW)
+
+    assert result.errors != []
+    assert beat.pings == 0
+    with sessions() as session:
+        assert session.get(Meta, "last_success_at") is None
+        assert session.get(Meta, "last_heartbeat_at") is None
+
+
+def test_a_run_without_a_heartbeat_still_records_success(tmp_path, monkeypatch) -> None:
+    runner, _notifier, sessions = _build(tmp_path, monkeypatch)
+
+    runner.run_once(now=NOW)
+
+    with sessions() as session:
+        assert session.get(Meta, "last_success_at") is not None
+        assert session.get(Meta, "last_heartbeat_at") is None
 
 
 def test_run_delivers_and_dedupes(tmp_path, monkeypatch) -> None:

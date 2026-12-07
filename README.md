@@ -44,6 +44,8 @@ small-team use: one container, a SQLite file, and a committable
   clobbers a hand-edited file.
 - Notification history, per-channel delivery status, retries, and safe error
   redaction. Clear the history in one action.
+- Optional outbound heartbeat after each fully successful check, so an external
+  monitor notices when this instance stops checking.
 - Instance settings for timezone, check hour, interval and optional weekday, and
   default lead days — editable in the GUI or in `subscriptions.yaml`.
 - Download the current `subscriptions.yaml` from the side panel.
@@ -248,9 +250,10 @@ pass a client-supplied one through.
 - `GET /health` is a static liveness check; `GET /healthz` remains a
   compatibility alias.
 - `GET /ready` checks the config, the database, and (when the scheduler is
-  enabled) whether the last run is recent relative to the configured check
-  interval; it returns `503` when the instance is not ready. `GET /readyz`
-  remains a compatibility alias.
+  enabled) whether the last successful run is recent relative to the configured
+  check interval. It also reports the pending delivery queue and the last
+  heartbeat result; it returns `503` when the instance is not ready. `GET
+  /readyz` remains a compatibility alias.
 - `GET /api/subscriptions` returns subscriptions and the current config digest
   (channels and secrets are not included).
 - `GET /api/products` returns the cached endoflife.date product list.
@@ -259,6 +262,30 @@ pass a client-supplied one through.
   marked `is_eol` using the configured timezone; the subscription picker hides
   them. The result is cached for an hour and never includes channel secrets.
 - `GET /api/docs` OpenAPI UI.
+
+## Monitoring
+
+`GET /ready` is the machine-readable state of the instance: config, database,
+whether the last *successful* run is inside the expected window, the pending
+delivery queue, and the last heartbeat result. A run counts as successful only
+when every enabled product was fetched without error, so an upstream outage
+longer than the window turns readiness red instead of hiding behind a "last
+attempted" timestamp. The container `HEALTHCHECK` uses this endpoint, so
+`docker ps` reports the container as unhealthy in the same situation.
+
+For deployments a monitor cannot reach, set `EOL_TAKO_HEARTBEAT_URL` to a push
+URL:
+
+```dotenv
+EOL_TAKO_HEARTBEAT_URL=https://hc-ping.com/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+```
+
+The app sends one `GET` after each fully successful check and nothing on
+failure, so the monitor's own period and grace are the threshold. The URL is a
+capability secret: it is never logged, returned by the API, or written to
+`subscriptions.yaml`. Set the monitor's period to cover `check_every_days` plus
+its grace (for the default daily check, a 25-hour period with a 2-hour grace is
+enough).
 
 ## Development
 
@@ -334,6 +361,8 @@ src/eol_tako/
 - The product finder and cycle picker use JavaScript for the fast path; without
   it, the product datalist and the cycle text field still work.
 - Only EOL lifecycle events are supported. Release monitoring is out of scope.
+- The heartbeat fires only after a fully successful check. A product that fails
+  on every run withholds the ping until it is fixed or removed.
 
 ## Support
 

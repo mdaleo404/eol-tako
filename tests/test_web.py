@@ -643,6 +643,96 @@ def test_ready_ignores_staleness_without_a_scheduler(app_client) -> None:
     assert response.json()["stale"] is False
 
 
+def test_ready_uses_the_last_successful_run_for_staleness(app_client) -> None:
+    client, _notifier, _settings, _fake = app_client
+    client.app.state.scheduler_enabled = True
+    attempted = datetime.now(UTC) - timedelta(minutes=10)
+    succeeded = datetime.now(UTC) - timedelta(days=3)
+    with client.app.state.session_factory() as session:
+        session.merge(Meta(key="last_run_at", value=attempted.isoformat()))
+        session.merge(Meta(key="last_success_at", value=succeeded.isoformat()))
+        session.commit()
+
+    response = client.get("/ready")
+
+    payload = response.json()
+    assert response.status_code == 503
+    assert payload["stale"] is True
+    assert payload["last_run"] == attempted.isoformat()
+    assert payload["last_success"] == succeeded.isoformat()
+
+
+def test_ready_ignores_a_failed_attempt_when_the_last_success_is_fresh(app_client) -> None:
+    client, _notifier, _settings, _fake = app_client
+    client.app.state.scheduler_enabled = True
+    attempted = datetime.now(UTC) - timedelta(minutes=10)
+    succeeded = datetime.now(UTC) - timedelta(hours=1)
+    with client.app.state.session_factory() as session:
+        session.merge(Meta(key="last_run_at", value=attempted.isoformat()))
+        session.merge(Meta(key="last_success_at", value=succeeded.isoformat()))
+        session.commit()
+
+    response = client.get("/ready")
+
+    assert response.status_code == 200
+    assert response.json()["stale"] is False
+    assert response.json()["last_success"] == succeeded.isoformat()
+
+
+def test_ready_reports_the_pending_delivery_queue(app_client) -> None:
+    client, _notifier, _settings, _fake = app_client
+    created = datetime.now(UTC) - timedelta(minutes=5)
+    with client.app.state.session_factory() as session:
+        event = Event(
+            dedupe_key="python:3.13:eol_approaching:2026-01-01",
+            subscription_id="python-3-13",
+            product="python",
+            cycle="3.13",
+            type="eol_approaching",
+            value="2026-01-31",
+            subject="Python 3.13",
+            message="body",
+            channels=["ops"],
+            scheduled_for=date(2026, 1, 1),
+            created_at=created,
+        )
+        session.add(event)
+        session.flush()
+        session.add(Delivery(event_id=event.id, channel="ops", status="pending"))
+        session.add(Delivery(event_id=event.id, channel="archive", status="sent"))
+        session.commit()
+
+    payload = client.get("/ready").json()
+
+    assert payload["deliveries"]["pending"] == 1
+    seconds = payload["deliveries"]["oldest_pending_seconds"]
+    assert isinstance(seconds, int)
+    assert 295 <= seconds < 360
+
+
+def test_ready_reports_heartbeat_state(app_client) -> None:
+    client, _notifier, settings, _fake = app_client
+    at = datetime.now(UTC) - timedelta(minutes=5)
+    settings.heartbeat_url = "https://monitor.example.test/ping/SECRET"
+    with client.app.state.session_factory() as session:
+        session.merge(Meta(key="last_heartbeat_at", value=at.isoformat()))
+        session.merge(Meta(key="last_heartbeat_ok", value="true"))
+        session.commit()
+
+    payload = client.get("/ready").json()
+
+    assert payload["heartbeat"] == {"enabled": True, "last_ok_at": at.isoformat(), "last_ok": True}
+    assert "SECRET" not in str(payload)
+
+
+def test_ready_reports_no_heartbeat_when_unconfigured(app_client) -> None:
+    client, _notifier, _settings, _fake = app_client
+
+    payload = client.get("/ready").json()
+
+    assert payload["heartbeat"] == {"enabled": False, "last_ok_at": None, "last_ok": None}
+
+
 def test_ready_fails_on_an_invalid_config(app_client) -> None:
     client, _notifier, settings, _fake = app_client
     settings.config_path.write_text("subscriptions: [unclosed", encoding="utf-8")

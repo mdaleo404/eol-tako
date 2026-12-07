@@ -91,6 +91,16 @@ class FakeClient:
         pass
 
 
+class FakeHeartbeat:
+    def __init__(self, ok: bool = True) -> None:
+        self.ok = ok
+        self.pings = 0
+
+    def ping(self) -> bool:
+        self.pings += 1
+        return self.ok
+
+
 class FakeNotifier:
     def __init__(self) -> None:
         self.sent: list[dict[str, str]] = []

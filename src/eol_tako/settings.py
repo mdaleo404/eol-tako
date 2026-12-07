@@ -26,6 +26,7 @@ class Settings(BaseSettings):
 
     enable_scheduler: bool = True
     base_url: str = ""
+    heartbeat_url: str | None = None
 
     trust_proxy_auth: bool = False
     proxy_user_header: str = "Remote-User"

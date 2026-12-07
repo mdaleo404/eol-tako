@@ -15,6 +15,7 @@ from ..config import ConfigError, ConfigStore
 from ..db import create_engine_from_url, init_db, make_session_factory
 from ..delivery import AppriseNotifier, Notifier
 from ..eol import EolClient
+from ..heartbeat import HttpHeartbeat
 from ..runner import Runner
 from ..scheduler import build_scheduler
 from ..secrets import SecretStore
@@ -48,12 +49,14 @@ def create_app(
     session_factory = make_session_factory(database_engine)
     client = eol_client or EolClient(base_url=settings.api_root, user_agent=settings.user_agent)
     notif = notifier or AppriseNotifier()
+    heartbeat = HttpHeartbeat(settings.heartbeat_url) if settings.heartbeat_url else None
     runner = Runner(
         settings=settings,
         store=store,
         session_factory=session_factory,
         client=client,
         notifier=notif,
+        heartbeat=heartbeat,
     )
 
     scheduler_enabled = settings.enable_scheduler if start_scheduler is None else start_scheduler
