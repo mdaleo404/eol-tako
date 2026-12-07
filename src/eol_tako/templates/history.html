@@ -9,13 +9,40 @@
   </div>
   {% if events %}
   <div class="page-actions">
-    <form method="post" action="/history/clear" data-confirm="Clear all history? This cannot be undone.">
+    <form method="post" action="/history/clear" data-confirm="{% if has_filters %}Clear the events matching these filters? This cannot be undone.{% else %}Clear all history? This cannot be undone.{% endif %}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn is-danger" type="submit">{{ icon('trash', 16) }} Clear history</button>
+      {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+      {% if product %}<input type="hidden" name="product" value="{{ product }}">{% endif %}
+      <button class="btn is-danger" type="submit">{{ icon('trash', 16) }} {% if has_filters %}Clear filtered history{% else %}Clear history{% endif %}</button>
     </form>
   </div>
   {% endif %}
 </div>
+
+{% if total or has_filters %}
+<form method="get" action="/history" class="history-filters">
+  <div class="field">
+    <label for="history-status">Status</label>
+    <select id="history-status" name="status">
+      <option value="">All statuses</option>
+      {% for value in statuses %}
+      <option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ value | capitalize }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="history-product">Product</label>
+    <select id="history-product" name="product">
+      <option value="">All products</option>
+      {% for value in products %}
+      <option value="{{ value }}"{% if value == product %} selected{% endif %}>{{ value }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="btn btn-sm" type="submit">Apply</button>
+  {% if has_filters %}<a class="btn btn-sm" href="/history">Reset</a>{% endif %}
+</form>
+{% endif %}
 
 {% if events %}
 {% set ns = namespace(day="") %}
@@ -59,11 +86,34 @@
   </article>
   {% endfor %}
 </div>
+{% if pages > 1 %}
+<nav class="history-pager" aria-label="History pages">
+  <span>Page {{ page }} of {{ pages }} · {{ total }} events</span>
+  <span class="history-pager-links">
+    {% if page > 1 %}
+    <a class="btn btn-sm" href="?page={{ page - 1 }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Newer</a>
+    {% endif %}
+    {% if page < pages %}
+    <a class="btn btn-sm" href="?page={{ page + 1 }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}">Older</a>
+    {% endif %}
+  </span>
+</nav>
+{% endif %}
 {% else %}
 <div class="empty-inline is-card is-center">
+  {% if total %}
+  <h2>Nothing on this page</h2>
+  <p>That page is past the end of the history.</p>
+  <a class="btn" href="/history{% if filter_query %}?{{ filter_query }}{% endif %}">First page</a>
+  {% elif has_filters %}
+  <h2>No events match</h2>
+  <p>Nothing in the history matches these filters.</p>
+  <a class="btn" href="/history">Clear filters</a>
+  {% else %}
   <h2>No events yet</h2>
   <p>Run a check once you have subscriptions and channels. Events appear here after each evaluation.</p>
   <a class="btn btn-primary" href="/">Back to subscriptions</a>
+  {% endif %}
 </div>
 {% endif %}
 {% endblock %}

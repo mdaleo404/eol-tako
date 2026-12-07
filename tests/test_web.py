@@ -768,6 +768,129 @@ def test_history_renders_timestamps_in_the_config_timezone(app_client) -> None:
     assert "2026-01-01 13:00" in response.text
 
 
+def _history_event(
+    *,
+    dedupe_key: str,
+    product: str = "python",
+    status: str = "sent",
+    subject: str | None = None,
+    created_at: datetime | None = None,
+) -> Event:
+    return Event(
+        dedupe_key=dedupe_key,
+        subscription_id=f"{product}-sub",
+        product=product,
+        cycle="3.13",
+        type="eol_reached",
+        value="reached",
+        subject=subject or f"Subject {dedupe_key}",
+        message="body",
+        channels=[],
+        scheduled_for=date(2026, 1, 1),
+        created_at=created_at or utcnow(),
+        status=status,
+    )
+
+
+def test_history_paginates_the_event_list(app_client) -> None:
+    client, _notifier, _settings, _fake = app_client
+    base = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    with client.app.state.session_factory() as session:
+        for index in range(55):
+            session.add(_history_event(dedupe_key=f"page-{index}", created_at=base + timedelta(minutes=index)))
+        session.commit()
+
+    first = client.get("/history")
+    assert first.text.count('class="event-card"') == 50
+    assert "Page 1 of 2" in first.text
+    assert re.search(r'href="\?page=2"', first.text)
+
+    second = client.get("/history", params={"page": 2})
+    assert second.text.count('class="event-card"') == 5
+    assert "Page 2 of 2" in second.text
+
+
+def test_history_filters_by_status_and_product(app_client) -> None:
+    client, _notifier, _settings, _fake = app_client
+    with client.app.state.session_factory() as session:
+        session.add_all(
+            [
+                _history_event(dedupe_key="python-failed", product="python", status="failed", subject="Python failed"),
+                _history_event(dedupe_key="python-sent", product="python", status="sent", subject="Python sent"),
+                _history_event(dedupe_key="alpine-failed", product="alpine", status="failed", subject="Alpine failed"),
+            ]
+        )
+        session.commit()
+
+    response = client.get("/history", params={"status": "failed", "product": "python"})
+
+    assert "Python failed" in response.text
+    assert "Python sent" not in response.text
+    assert "Alpine failed" not in response.text
+
+    unfiltered = client.get("/history", params={"status": "bogus"})
+    assert unfiltered.status_code == 200
+    assert "Python sent" in unfiltered.text
+
+
+def test_history_pagination_preserves_filters(app_client) -> None:
+    client, _notifier, _settings, _fake = app_client
+    base = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    with client.app.state.session_factory() as session:
+        for index in range(55):
+            session.add(
+                _history_event(
+                    dedupe_key=f"filtered-{index}",
+                    status="failed",
+                    created_at=base + timedelta(minutes=index),
+                )
+            )
+        session.commit()
+
+    response = client.get("/history", params={"status": "failed"})
+
+    assert re.search(r'href="\?page=2&amp;status=failed"', response.text)
+
+
+def test_history_distinguishes_an_empty_filter_from_empty_history(app_client) -> None:
+    client, _notifier, _settings, _fake = app_client
+
+    empty = client.get("/history")
+    assert "No events yet" in empty.text
+
+    filtered = client.get("/history", params={"status": "failed"})
+    assert "No events match" in filtered.text
+    assert 'href="/history"' in filtered.text
+
+
+def test_clear_history_with_a_filter_deletes_only_matching_events(app_client) -> None:
+    client, _notifier, _settings, _fake = app_client
+    with client.app.state.session_factory() as session:
+        for key, product, status in (
+            ("python-failed", "python", "failed"),
+            ("python-sent", "python", "sent"),
+            ("alpine-failed", "alpine", "failed"),
+        ):
+            event = _history_event(dedupe_key=key, product=product, status=status)
+            session.add(event)
+            session.flush()
+            session.add(Delivery(event_id=event.id, channel="ops", status=status))
+        session.commit()
+
+    token = _csrf(client)
+    response = client.post(
+        "/history/clear",
+        data={"csrf_token": token, "status": "failed", "product": "python"},
+        follow_redirects=True,
+    )
+
+    assert "Cleared 1 event" in response.text
+    with client.app.state.session_factory() as session:
+        remaining = session.scalars(select(Event)).all()
+        assert {event.dedupe_key for event in remaining} == {"python-sent", "alpine-failed"}
+        assert len(session.scalars(select(Delivery)).all()) == 2
+
+
 def test_clear_history_removes_events_and_deliveries(app_client) -> None:
     client, _notifier, _settings, _fake = app_client
     with client.app.state.session_factory() as session:

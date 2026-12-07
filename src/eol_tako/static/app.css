@@ -2055,6 +2055,34 @@ h1 {
   gap: 10px;
 }
 
+.history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 0 0 18px;
+}
+
+.history-filters .field {
+  flex: 0 1 220px;
+}
+
+.history-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.history-pager-links {
+  display: flex;
+  gap: 8px;
+}
+
 .history .day {
   margin: 16px 0 0;
   padding-bottom: 6px;
